@@ -29,6 +29,36 @@ class Tenant extends Model
         'registration_date' => 'date',
     ];
 
+    protected static function boot()
+    {
+        parent::boot();
+
+        static::saving(function ($tenant) {
+            if ($tenant->room_id) {
+                if (empty($tenant->rfid_code)) {
+                    $room = \App\Models\Room::find($tenant->room_id);
+                    if ($room) {
+                        $roomNumber = trim($room->room_number);
+                        preg_match('/\d+/', $roomNumber, $matches);
+                        $num = isset($matches[0]) ? (int)$matches[0] : null;
+
+                        if ($num === 1 || $room->id == 1) {
+                            $tenant->rfid_code = '95 0D 02 07';
+                            if (\Illuminate\Support\Facades\Schema::hasColumn('tenants', 'access_card_number')) {
+                                $tenant->access_card_number = 1;
+                            }
+                        } elseif ($num === 2 || $room->id == 2) {
+                            $tenant->rfid_code = 'CC FB 45 03';
+                            if (\Illuminate\Support\Facades\Schema::hasColumn('tenants', 'access_card_number')) {
+                                $tenant->access_card_number = 2;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     /**
      * Tenant Status Constants
      */

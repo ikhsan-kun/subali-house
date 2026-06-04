@@ -185,6 +185,9 @@ class BookingController extends Controller
         if ($cardNumber === 1) {
             return '95 0D 02 07';
         }
+        if ($cardNumber === 2) {
+            return 'CC FB 45 03';
+        }
 
         do {
             $code = strtoupper(

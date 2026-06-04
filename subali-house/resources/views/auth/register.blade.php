@@ -6,19 +6,11 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Daftar Akun - Subali House</title>
 
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
 
     <style>
-        :root {
-            --nav: #0d3b66;
-            --nav-dark: #092c4c;
-            --line: #bdd4e8;
-            --dark: #1f2937;
-            --muted: #6b7280;
-        }
-
         * {
             font-family: 'Poppins', sans-serif;
             box-sizing: border-box;
@@ -27,233 +19,358 @@
         body {
             min-height: 100vh;
             margin: 0;
-            background-image:
-                linear-gradient(rgba(13, 59, 102, .48), rgba(13, 59, 102, .62)),
-                url("{{ asset('images/dashboard-bg.jpg') }}");
-            background-size: cover;
-            background-position: center;
-            background-repeat: no-repeat;
-            background-attachment: fixed;
-        }
-
-        .auth-page {
-            min-height: 100vh;
+            padding: 0;
+            background-color: #ffffff;
             display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 24px;
+            align-items: stretch;
+            justify-content: stretch;
+            overflow-x: hidden;
         }
 
         .auth-card {
             width: 100%;
-            max-width: 410px;
-            background: rgba(255,255,255,.94);
-            border: 1px solid rgba(255,255,255,.55);
-            border-radius: 24px;
-            padding: 28px;
-            box-shadow: 0 24px 65px rgba(0,0,0,.22);
-            backdrop-filter: blur(10px);
+            display: flex;
+            min-height: 100vh;
+            border-radius: 0;
+            border: none;
+            box-shadow: none;
+            margin: 0;
         }
 
-        .auth-logo {
-            width: 58px;
-            height: 58px;
-            border-radius: 18px;
-            background: var(--nav);
-            color: #fff;
+        .auth-left-side {
+            width: 50%;
+            background: linear-gradient(135deg, #0d3b66 0%, #155f9e 100%);
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
-            font-size: 28px;
-            margin: 0 auto 14px;
-        }
-
-        .auth-title {
+            padding: 40px;
             text-align: center;
-            color: var(--nav);
-            font-size: 28px;
-            font-weight: 900;
-            margin-bottom: 6px;
+            min-height: 100vh;
         }
 
-        .auth-subtitle {
-            text-align: center;
-            color: var(--muted);
-            font-size: 13px;
-            margin-bottom: 24px;
+        .auth-image-frame {
+            width: 80%;
+            max-width: 420px;
+            aspect-ratio: 1.25;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.15);
+            margin-bottom: 30px;
+            background: rgba(255, 255, 255, 0.15);
         }
 
-        .form-label {
-            color: var(--dark);
-            font-size: 13px;
-            font-weight: 800;
-            margin-bottom: 7px;
+        .auth-image-frame img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
         }
 
-        .form-control {
-            height: 48px;
-            border: 1.8px solid var(--line);
-            border-radius: 14px;
-            padding: 11px 14px;
+        .auth-left-title {
+            font-size: 24px;
+            font-weight: 700;
+            color: #ffffff;
+            margin-bottom: 10px;
+            letter-spacing: -0.3px;
+        }
+
+        .auth-left-desc {
             font-size: 14px;
-            color: var(--dark);
-            background: #fff;
+            color: rgba(255, 255, 255, 0.9);
+            line-height: 1.6;
+            max-width: 80%;
+            margin: 0 auto 24px;
         }
 
-        .form-control::placeholder {
+        .auth-dots-container {
+            display: flex;
+            gap: 6px;
+            justify-content: center;
+        }
+
+        .auth-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.4);
+        }
+
+        .auth-dot.active {
+            background: #ffffff;
+            width: 16px;
+            border-radius: 4px;
+        }
+
+        .auth-right-side {
+            width: 50%;
+            padding: 50px 80px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            background: #ffffff;
+            min-height: 100vh;
+        }
+
+        .brand-logo {
+            font-family: 'Dancing Script', cursive;
+            font-size: 42px;
+            font-weight: 700;
+            color: #0d3b66;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+
+        .welcome-title {
+            font-size: 16px;
             color: #9ca3af;
-            font-size: 13px;
+            text-align: center;
+            margin-bottom: 36px;
+            font-weight: 500;
         }
 
-        .form-control:focus {
-            border-color: var(--nav);
-            box-shadow: 0 0 0 .18rem rgba(13, 59, 102, .13);
+        .auth-form-wrapper {
+            width: 100%;
+            max-width: 420px;
+            margin: 0 auto;
         }
 
-        .password-wrap {
+        .form-group-custom {
+            margin-bottom: 20px;
             position: relative;
         }
 
-        .password-wrap .form-control {
-            padding-right: 48px;
+        .form-label-custom {
+            font-size: 12px;
+            color: #9ca3af;
+            margin-bottom: 4px;
+            display: block;
+            font-weight: 500;
+        }
+
+        .form-control-custom {
+            width: 100%;
+            border: none;
+            border-bottom: 1.5px solid #e2e8f0;
+            border-radius: 0;
+            padding: 8px 0;
+            font-size: 14px;
+            color: #374151;
+            background: transparent;
+            transition: border-color 0.3s;
+        }
+
+        .form-control-custom:focus {
+            outline: none;
+            border-bottom-color: #0d3b66;
+        }
+
+        .password-container {
+            position: relative;
         }
 
         .toggle-password {
             position: absolute;
-            right: 12px;
+            right: 0;
             top: 50%;
             transform: translateY(-50%);
-            border: 0;
-            background: transparent;
-            color: var(--nav);
-            font-size: 18px;
+            background: none;
+            border: none;
+            color: #9ca3af;
+            font-size: 16px;
+            cursor: pointer;
             padding: 4px;
-            line-height: 1;
         }
 
-        .btn-auth {
-            width: 100%;
-            height: 48px;
-            border-radius: 999px;
-            background: var(--nav);
-            border: 1px solid var(--nav);
-            color: #fff;
-            font-size: 15px;
-            font-weight: 850;
-            transition: .25s;
+        .toggle-password:hover {
+            color: #0d3b66;
         }
 
-        .btn-auth:hover {
-            background: var(--nav-dark);
-            border-color: var(--nav-dark);
-            color: #fff;
+        .btn-signin {
+            width: 160px;
+            height: 46px;
+            border-radius: 23px;
+            background: #0d3b66; /* Deep navy blue button */
+            border: none;
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 600;
+            margin: 36px auto 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.3s, transform 0.2s;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+
+        .btn-signin:hover {
+            background: #155f9e;
             transform: translateY(-1px);
         }
 
-        .auth-link {
-            color: var(--nav);
-            text-decoration: none;
-            font-size: 13px;
-            font-weight: 800;
+        .btn-signin:active {
+            transform: translateY(0);
         }
 
-        .auth-link:hover {
-            color: var(--nav-dark);
+        .bottom-link-container {
+            text-align: center;
+            margin-top: 36px;
+            font-size: 13px;
+            color: #9ca3af;
+        }
+
+        .bottom-link {
+            color: #0d3b66;
+            text-decoration: none;
+            font-weight: 600;
+            margin-left: 4px;
+        }
+
+        .bottom-link:hover {
+            color: #155f9e;
+            text-decoration: underline;
         }
 
         .back-home {
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            color: #fff;
+            color: #374151;
             text-decoration: none;
             font-size: 13px;
-            font-weight: 700;
+            font-weight: 600;
             position: fixed;
-            top: 22px;
-            left: 24px;
-            background: rgba(255,255,255,.14);
-            border: 1px solid rgba(255,255,255,.24);
+            top: 24px;
+            right: 24px;
+            background: rgba(241, 245, 249, 0.8);
+            border: 1px solid rgba(226, 232, 240, 0.8);
             border-radius: 999px;
-            padding: 9px 14px;
+            padding: 8px 16px;
             backdrop-filter: blur(8px);
+            transition: all 0.3s;
+            z-index: 10;
         }
 
         .back-home:hover {
-            color: #fff;
-            background: rgba(255,255,255,.22);
+            background: rgba(226, 232, 240, 1);
+            transform: translateY(-1px);
+        }
+
+        /* Alert styling */
+        .alert-custom {
+            padding: 12px 16px;
+            border-radius: 12px;
+            font-size: 13px;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .alert-danger-custom {
+            background-color: #fef2f2;
+            border: 1px solid #fee2e2;
+            color: #ef4444;
+        }
+
+        @media (max-width: 820px) {
+            .auth-card {
+                flex-direction: column;
+            }
+            .auth-left-side {
+                display: none;
+            }
+            .auth-right-side {
+                width: 100%;
+                padding: 60px 24px;
+                min-height: 100vh;
+            }
+            .back-home {
+                top: 16px;
+                right: 16px;
+            }
         }
     </style>
 </head>
 <body>
+
 <a href="{{ route('home') }}" class="back-home">
     <i class="bi bi-arrow-left"></i> Beranda
 </a>
 
-<section class="auth-page">
-    <div class="auth-card">
-        <div class="auth-logo">
-            <i class="bi bi-house-door-fill"></i>
+<div class="auth-card">
+    <div class="auth-left-side">
+        <div class="auth-image-frame">
+            <img src="{{ asset('images/rooms/kamar2.jpg') }}" alt="Subali House Room">
         </div>
-
-        <h1 class="auth-title">Daftar Akun</h1>
-        <p class="auth-subtitle">Buat akun baru untuk memesan kamar.</p>
-
-        @if($errors->any())
-            <div class="alert alert-danger">
-                <i class="bi bi-exclamation-triangle"></i> {{ $errors->first() }}
-            </div>
-        @endif
-
-        <form method="POST" action="{{ route('register') }}">
-            @csrf
-
-            <div class="mb-3">
-                <label class="form-label">Nama Lengkap</label>
-                <input type="text" name="name" class="form-control" value="{{ old('name') }}" placeholder="Masukkan nama lengkap Anda" required autofocus>
-            </div>
-
-            <div class="mb-3">
-                <label class="form-label">Email</label>
-                <input type="email" name="email" class="form-control" value="{{ old('email') }}" placeholder="Contoh: nama@email.com" required>
-            </div>
-
-            <div class="mb-3">
-                <label class="form-label">Nomor Telepon</label>
-                <input type="text" name="phone" class="form-control" value="{{ old('phone') }}" placeholder="Contoh: 081234567890">
-            </div>
-
-            <div class="mb-3">
-                <label class="form-label">Password</label>
-                <div class="password-wrap">
-                    <input type="password" name="password" id="registerPassword" class="form-control" placeholder="Masukkan password baru" required>
-                    <button type="button" class="toggle-password" data-target="registerPassword">
-                        <i class="bi bi-eye"></i>
-                    </button>
-                </div>
-            </div>
-
-            <div class="mb-4">
-                <label class="form-label">Konfirmasi Password</label>
-                <div class="password-wrap">
-                    <input type="password" name="password_confirmation" id="confirmPassword" class="form-control" placeholder="Ulangi password baru" required>
-                    <button type="button" class="toggle-password" data-target="confirmPassword">
-                        <i class="bi bi-eye"></i>
-                    </button>
-                </div>
-            </div>
-
-            <button type="submit" class="btn btn-auth">
-                <i class="bi bi-person-plus"></i> Daftar Akun
-            </button>
-
-            <div class="text-center mt-4">
-                <span class="text-muted" style="font-size:13px;">Sudah punya akun?</span>
-                <a href="{{ route('login') }}" class="auth-link">Login sekarang</a>
-            </div>
-        </form>
+        <h3 class="auth-left-title">Subali House</h3>
+        <p class="auth-left-desc">Nikmati hunian kamar kost eksklusif dengan keamanan modern terintegrasi RFID & Face Recognition.</p>
+        <div class="auth-dots-container">
+            <div class="auth-dot"></div>
+            <div class="auth-dot active"></div>
+            <div class="auth-dot"></div>
+            <div class="auth-dot"></div>
+        </div>
     </div>
-</section>
+    <div class="auth-right-side">
+        <div class="auth-form-wrapper">
+            <h2 class="brand-logo">Subali House</h2>
+            <div class="welcome-title">Create your Account</div>
+
+            @if($errors->any())
+                <div class="alert alert-custom alert-danger-custom">
+                    <i class="bi bi-exclamation-circle"></i>
+                    <span>{{ $errors->first() }}</span>
+                </div>
+            @endif
+
+            <form method="POST" action="{{ route('register') }}">
+                @csrf
+
+                <div class="form-group-custom">
+                    <label class="form-label-custom">Full Name</label>
+                    <input type="text" name="name" class="form-control-custom" value="{{ old('name') }}" placeholder="Masukkan nama lengkap Anda" required autofocus>
+                </div>
+
+                <div class="form-group-custom">
+                    <label class="form-label-custom">Email Address</label>
+                    <input type="email" name="email" class="form-control-custom" value="{{ old('email') }}" placeholder="Contoh: nama@email.com" required>
+                </div>
+
+                <div class="form-group-custom">
+                    <label class="form-label-custom">Phone Number</label>
+                    <input type="text" name="phone" class="form-control-custom" value="{{ old('phone') }}" placeholder="Contoh: 081234567890">
+                </div>
+
+                <div class="form-group-custom">
+                    <label class="form-label-custom">Password</label>
+                    <div class="password-container">
+                        <input type="password" name="password" id="registerPassword" class="form-control-custom" placeholder="••••••••" required>
+                        <button type="button" class="toggle-password" data-target="registerPassword">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="form-group-custom">
+                    <label class="form-label-custom">Confirm Password</label>
+                    <div class="password-container">
+                        <input type="password" name="password_confirmation" id="confirmPassword" class="form-control-custom" placeholder="••••••••" required>
+                        <button type="button" class="toggle-password" data-target="confirmPassword">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-signin">Sign up</button>
+
+                <div class="bottom-link-container">
+                    Already have an account? <a href="{{ route('login') }}" class="bottom-link">Sign in</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 <script>
     document.querySelectorAll('.toggle-password').forEach(button => {

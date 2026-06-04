@@ -7,7 +7,7 @@
     $booking = \App\Models\Booking::with(['room', 'tenant'])->find($booking->id) ?? $booking;
     $successData = session('last_success_booking_data', []);
 
-    $tenant = $booking->tenant;
+    $tenant = \App\Models\Tenant::where('email', auth()->user()->email)->first() ?? $booking->tenant;
     $room = $booking->room;
 
     if (!$room && !empty($booking->room_id)) {
