@@ -284,8 +284,132 @@ class PaymentController extends Controller
             return response()->json(['success' => false], 400);
         }
 
+        // ── Verifikasi Signature Midtrans ──────────────────────────────
+        $orderId     = $notification['order_id']    ?? '';
+        $statusCode  = $notification['status_code'] ?? '';
+        $grossAmount = $notification['gross_amount'] ?? '';
+        $serverKey   = config('services.midtrans.server_key');
+
+        $expectedSignature = hash('sha512', $orderId . $statusCode . $grossAmount . $serverKey);
+        $receivedSignature = $notification['signature_key'] ?? '';
+
+        if (!hash_equals($expectedSignature, $receivedSignature)) {
+            \Illuminate\Support\Facades\Log::warning('Midtrans webhook signature mismatch for order: ' . $orderId);
+            return response()->json(['success' => false, 'message' => 'Invalid signature'], 403);
+        }
+        // ──────────────────────────────────────────────────────────────
+
         $result = $this->midtransService->processNotification($notification);
         return response()->json($result);
+    }
+
+    /**
+     * Check status pembayaran yang sudah dimulai (untuk user dengan pembayaran pending)
+     */
+    public function checkStatus(Booking $booking)
+    {
+        if (!Auth::check()) {
+            return redirect()->route('login');
+        }
+
+        $tenant = Tenant::where('email', Auth::user()->email)->first();
+        if (!$tenant || $booking->tenant_id !== $tenant->id) {
+            abort(403, 'Unauthorized access.');
+        }
+
+        // Jika booking sudah paid, langsung ke halaman sukses
+        if (in_array($booking->payment_status, ['paid', 'success', 'settlement', 'capture'])) {
+            return redirect()->route('booking.success', $booking)
+                ->with('info', 'Pembayaran sudah dikonfirmasi sebelumnya.');
+        }
+
+        // Jika tidak ada order_id Midtrans, kembali ke halaman bayar
+        if (!$booking->midtrans_order_id) {
+            return redirect()->route('payment.show', $booking)
+                ->with('info', 'Silakan selesaikan pembayaran.');
+        }
+
+        // Cek status ke Midtrans
+        $result = $this->midtransService->getTransactionStatus($booking->midtrans_order_id);
+
+        if (!$result['success']) {
+            return redirect()->route('payment.show', $booking)
+                ->with('error', 'Gagal memeriksa status pembayaran. Silakan coba bayar kembali.');
+        }
+
+        $status = $result['status'] ?? 'unknown';
+
+        switch ($status) {
+            case 'settlement':
+            case 'capture':
+                // Proses pembayaran sukses jika belum
+                if (!in_array($booking->payment_status, ['paid', 'success', 'settlement', 'capture'])) {
+                    try {
+                        DB::beginTransaction();
+
+                        $transactionId = $result['response']['transaction_id'] ?? ('TX-' . time());
+                        $paymentType   = $result['payment_type'] ?? 'midtrans';
+
+                        $booking->update([
+                            'payment_status'          => Booking::PAYMENT_PAID,
+                            'payment_date'            => now(),
+                            'midtrans_payment_type'   => $paymentType,
+                            'midtrans_transaction_id' => $transactionId,
+                        ]);
+
+                        $existingPayment = Payment::where('booking_id', $booking->id)
+                            ->where('payment_status', Payment::STATUS_SUCCESS)
+                            ->first();
+
+                        if (!$existingPayment) {
+                            Payment::create([
+                                'booking_id'     => $booking->id,
+                                'amount'         => $booking->total_amount,
+                                'payment_method' => $paymentType,
+                                'payment_status' => Payment::STATUS_SUCCESS,
+                                'transaction_id' => $transactionId,
+                                'paid_at'        => now(),
+                            ]);
+                        }
+
+                        if ($booking->room) {
+                            $booking->room->update(['status' => Room::STATUS_OCCUPIED]);
+                        }
+                        if ($booking->tenant) {
+                            $booking->tenant->update([
+                                'status'  => Tenant::STATUS_ACTIVE,
+                                'room_id' => $booking->room_id,
+                            ]);
+                        }
+
+                        DB::commit();
+                    } catch (\Exception $e) {
+                        DB::rollBack();
+                        \Illuminate\Support\Facades\Log::error('checkStatus DB update failed: ' . $e->getMessage());
+                    }
+                }
+                return redirect()->route('booking.success', $booking)
+                    ->with('success', 'Pembayaran berhasil dikonfirmasi!');
+
+            case 'pending':
+                return redirect()->route('payment.show', $booking)
+                    ->with('info', 'Pembayaran Anda sedang diproses oleh penyedia pembayaran. Silakan tunggu atau coba metode lain.');
+
+            case 'expire':
+                $booking->update(['payment_status' => Booking::PAYMENT_EXPIRED]);
+                return redirect()->route('payment.show', $booking)
+                    ->with('error', 'Sesi pembayaran sebelumnya sudah kedaluwarsa. Silakan mulai pembayaran baru.');
+
+            case 'cancel':
+            case 'deny':
+                $booking->update(['payment_status' => Booking::PAYMENT_CANCELLED]);
+                return redirect()->route('payment.show', $booking)
+                    ->with('error', 'Pembayaran sebelumnya dibatalkan. Silakan mulai pembayaran baru.');
+
+            default:
+                return redirect()->route('payment.show', $booking)
+                    ->with('info', 'Status pembayaran: ' . $status . '. Silakan hubungi admin jika ada masalah.');
+        }
     }
 
     /**
@@ -334,45 +458,30 @@ class PaymentController extends Controller
 
             $transactionId = 'MANUAL-' . strtoupper(\Illuminate\Support\Str::random(10));
 
+            // Status PENDING — menunggu konfirmasi admin
             Payment::create([
-                'booking_id' => $booking->id,
-                'amount' => $booking->total_amount,
-                'payment_method' => $validated['payment_method'],
-                'payment_status' => Payment::STATUS_SUCCESS,
-                'transaction_id' => $transactionId,
+                'booking_id'        => $booking->id,
+                'amount'            => $booking->total_amount,
+                'payment_method'    => $validated['payment_method'],
+                'payment_status'    => Payment::STATUS_PENDING,
+                'transaction_id'    => $transactionId,
                 'midtrans_response' => [
-                    'sender_name' => $validated['sender_name'],
+                    'sender_name'    => $validated['sender_name'],
                     'sender_account' => $validated['sender_account'],
-                    'transfer_date' => $validated['transfer_date'],
-                    'proof_image' => $proofPath,
-                    'notes' => $validated['notes'] ?? null,
+                    'transfer_date'  => $validated['transfer_date'],
+                    'proof_image'    => $proofPath,
+                    'notes'          => $validated['notes'] ?? null,
+                    'type'           => 'manual_confirmation',
                 ],
-                'paid_at' => now(),
             ]);
 
-            // Update booking status
-            $booking->update([
-                'payment_status' => Booking::PAYMENT_PAID,
-                'payment_date' => now(),
-            ]);
-
-            // Update room status
-            if ($booking->room) {
-                $booking->room->update(['status' => Room::STATUS_OCCUPIED]);
-            }
-
-            // Update tenant status dan room
-            if ($booking->tenant) {
-                $booking->tenant->update([
-                    'status' => Tenant::STATUS_ACTIVE,
-                    'room_id' => $booking->room_id,
-                ]);
-            }
+            // Booking tetap pending — tunggu admin konfirmasi
+            // (status hanya berubah ke 'paid' saat admin klik Approve di dashboard)
 
             DB::commit();
 
-            return redirect()->route('booking.success', $booking)
-                ->with('success', 'Konfirmasi pembayaran berhasil! Selamat, Anda resmi menjadi penghuni Subali House.');
+            return redirect()->route('user.bookings')
+                ->with('success', 'Konfirmasi pembayaran berhasil dikirim! Admin akan memverifikasi dalam 1x24 jam. Kamar akan aktif setelah dikonfirmasi.');
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()->back()

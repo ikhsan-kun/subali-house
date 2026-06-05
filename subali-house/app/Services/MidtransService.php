@@ -34,11 +34,17 @@ class MidtransService
     public function createSnapToken(Booking $booking): array
     {
         try {
-            $orderId = 'SBH-' . Str::upper(Str::random(10));
+            // Reuse order_id jika sudah ada (mencegah order baru setiap klik bayar)
+            $isNewOrder = empty($booking->midtrans_order_id);
+            $orderId    = $isNewOrder
+                ? 'SBH-' . Str::upper(Str::random(10))
+                : $booking->midtrans_order_id;
 
-            // Update booking with Midtrans order ID
-            $booking->midtrans_order_id = $orderId;
-            $booking->save();
+            // Simpan order_id ke DB hanya jika baru dibuat
+            if ($isNewOrder) {
+                $booking->midtrans_order_id = $orderId;
+                $booking->save();
+            }
 
             $transactionDetails = [
                 'order_id' => $orderId,

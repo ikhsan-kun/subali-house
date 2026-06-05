@@ -66,8 +66,11 @@ Route::prefix('payment')->name('payment.')->group(function () {
     Route::get('/callback', [PaymentController::class, 'callback'])->name('callback');
     Route::post('/notification', [PaymentController::class, 'notification'])->name('notification');
     Route::post('/success', [PaymentController::class, 'handleSnapSuccess'])->name('snap-success');
-    Route::get('/confirmation/{booking}', [PaymentController::class, 'confirmation'])->name('confirmation');
-    Route::post('/confirmation/{booking}', [PaymentController::class, 'confirmation'])->name('confirmation.store');
+    Route::get('/check-status/{booking}', [PaymentController::class, 'checkStatus'])->middleware('auth')->name('check-status');
+
+    // Confirmation routes — butuh auth
+    Route::get('/confirmation/{booking}', [PaymentController::class, 'confirmation'])->middleware('auth')->name('confirmation');
+    Route::post('/confirmation/{booking}', [PaymentController::class, 'confirmation'])->middleware('auth')->name('confirmation.store');
 
     // Wildcard route harus paling bawah
     Route::get('/{booking}', [PaymentController::class, 'show'])->name('show');
@@ -220,8 +223,7 @@ Route::post('forgot-password', [ForgotPasswordController::class, 'sendResetLinkE
 Route::get('reset-password/{token}', [ResetPasswordController::class, 'showResetForm'])->name('password.reset');
 Route::post('reset-password', [ResetPasswordController::class, 'reset'])->name('password.update');
 
-Route::get('payment/{booking}', [PaymentController::class, 'show'])->name('payment.show');
-Route::post('payment/{booking}/process', [PaymentController::class, 'process'])->name('payment.process');
+// Route::get/post 'payment/{booking}' dihapus — sudah di-cover oleh group prefix payment di atas
 
 Route::get('my/bookings', [BookingController::class, 'userHistory'])->name('user.bookings');
 
