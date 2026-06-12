@@ -120,6 +120,7 @@ Route::prefix('api/iot')->name('api.iot.')->group(function () {
     Route::post('/log', [IoTController::class, 'logAccess'])->name('log');
     Route::post('/presence', [IoTController::class, 'presence'])->name('presence');
     Route::get('/config', [IoTController::class, 'getConfig'])->name('config');
+    Route::post('/check-room', [IoTController::class, 'checkRoom'])->name('check-room');
 });
 
 /*

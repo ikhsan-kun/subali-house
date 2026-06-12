@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccessLog;
+use App\Models\Booking;
 use App\Models\DeviceConfig;
+use App\Models\Room;
 use App\Services\AccessControlService;
 use App\Services\DeepFaceService;
 use Illuminate\Http\Request;
@@ -357,6 +359,78 @@ class IoTController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Check if a room has an active tenant (penghuni aktif).
+     * Called by ESP32 when the solenoid manual button is pressed.
+     *
+     * Request body: { "room_number": "Kamar 1" | "Kamar 2" | "1" | "2" }
+     * Response:     { "access_granted": bool, "room_number": string, "message": string }
+     */
+    public function checkRoom(Request $request)
+    {
+        try {
+            $roomNumber = trim($request->input('room_number', ''));
+
+            if (empty($roomNumber)) {
+                return response()->json([
+                    'access_granted' => false,
+                    'message'        => 'room_number wajib diisi',
+                ], 400);
+            }
+
+            // Normalise: "1" => "Kamar 1", "2" => "Kamar 2"
+            if ($roomNumber === '1') {
+                $roomNumber = 'Kamar 1';
+            } elseif ($roomNumber === '2') {
+                $roomNumber = 'Kamar 2';
+            }
+
+            Log::info("[IoT] checkRoom request for: {$roomNumber}");
+
+            // Find the room by its room_number column
+            $room = Room::where('room_number', $roomNumber)->first();
+
+            if (!$room) {
+                return response()->json([
+                    'access_granted' => false,
+                    'room_number'    => $roomNumber,
+                    'message'        => 'Kamar tidak ditemukan',
+                ]);
+            }
+
+            // Check for an active booking: payment_status paid/settled AND end_date not passed
+            $activeBooking = Booking::where('room_id', $room->id)
+                ->whereIn('payment_status', ['paid', 'success', 'settlement', 'capture'])
+                ->where(function ($q) {
+                    $q->whereNull('end_date')
+                      ->orWhereDate('end_date', '>=', now());
+                })
+                ->latest('start_date')
+                ->first();
+
+            $hasActiveTenant = $activeBooking !== null;
+
+            Log::info("[IoT] checkRoom {$roomNumber}: " . ($hasActiveTenant ? 'ADA penghuni' : 'KOSONG'));
+
+            return response()->json([
+                'access_granted' => $hasActiveTenant,
+                'room_number'    => $roomNumber,
+                'active'         => $hasActiveTenant,   // alias untuk kompatibilitas firmware
+                'message'        => $hasActiveTenant
+                    ? 'Kamar dihuni - akses diizinkan'
+                    : 'Kamar kosong - akses ditolak',
+            ]);
+
+        } catch (\Exception $e) {
+            Log::error('[IoT] checkRoom error: ' . $e->getMessage());
+
+            return response()->json([
+                'access_granted' => false,
+                'message'        => 'Terjadi kesalahan sistem',
             ], 500);
         }
     }
