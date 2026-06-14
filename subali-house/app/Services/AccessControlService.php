@@ -120,7 +120,7 @@ class AccessControlService
     /**
      * Verify access by Face
      */
-    public function verifyByFace($imageFile): array
+    public function verifyByFace($imageFile, ?string $expectedEmail = null): array
     {
         try {
             // Find matching tenant by face
@@ -171,13 +171,29 @@ class AccessControlService
                 ];
             }
 
+            // Validasi: Wajib cocok dengan email user yang sedang login (jika expectedEmail dikirim)
+            if ($expectedEmail && $tenant->email !== $expectedEmail) {
+                $accessLog->update([
+                    'access_status' => AccessLog::STATUS_DENIED,
+                    'notes' => 'Wajah terdeteksi milik ' . $tenant->name . ' tetapi akun login adalah ' . $expectedEmail,
+                ]);
+
+                return [
+                    'success' => true,
+                    'access_granted' => false,
+                    'message' => 'Wajah terdeteksi, tetapi tidak cocok dengan akun yang sedang login!',
+                    'tenant' => $tenant,
+                    'log_id' => $accessLog->id,
+                ];
+            }
+
             // Auto-activate pending tenant since they have a valid payment
             if ($tenant->status === Tenant::STATUS_PENDING) {
                 $tenant->update(['status' => Tenant::STATUS_ACTIVE]);
             }
 
             // Grant access
-            $this->unlockDoor();
+            $this->unlockRoom($tenant->room?->room_number ?? '', $tenant->name);
 
             $accessLog->update([
                 'access_status' => AccessLog::STATUS_SUCCESS,
@@ -257,6 +273,37 @@ class AccessControlService
                 'access_granted' => false,
                 'message' => 'Error processing combined verification',
             ];
+        }
+    }
+
+    /**
+     * Unlock specific room door via GET /open on ESP32 Main.
+     */
+    public function unlockRoom(string $roomNumber, string $tenantName = ''): bool
+    {
+        $this->loadDoorController();
+        if (!$this->doorController) {
+            Log::warning('No door controller configured for unlockRoom');
+            return false;
+        }
+
+        try {
+            $response = Http::timeout(5)
+                ->get("http://{$this->doorController->ip_address}:{$this->doorController->port}/open", [
+                    'room' => $roomNumber,
+                    'name' => $tenantName,
+                ]);
+
+            if ($response->successful()) {
+                Log::info("Door for {$roomNumber} unlocked successfully via IoT: " . $response->body());
+                return true;
+            }
+
+            Log::error("Failed to unlock door for {$roomNumber}: " . $response->status());
+            return false;
+        } catch (\Exception $e) {
+            Log::error("Door unlockRoom error for {$roomNumber}: " . $e->getMessage());
+            return false;
         }
     }
 

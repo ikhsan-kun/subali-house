@@ -199,7 +199,14 @@
                                 </div>
 
                                 <div id="camera-live" style="display: none;" class="mb-3">
-                                    <video id="webcam" autoplay playsinline></video>
+                                    <div style="position:relative; display:inline-block;">
+                                        <video id="webcam" autoplay playsinline style="transform:scaleX(-1);"></video>
+                                        <button type="button" id="flipCameraBtn"
+                                            style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;z-index:10;"
+                                            title="Ganti Kamera">
+                                            <i class="bi bi-arrow-repeat"></i>
+                                        </button>
+                                    </div>
                                     <canvas id="canvas" style="display: none;"></canvas>
                                     <div class="mt-3">
                                         <button type="button" id="captureBtn" class="btn btn-primary rounded-pill px-4">
@@ -308,26 +315,40 @@
         }
 
         // 2. Start Camera
+        let facingMode = 'user';
+
         startCameraBtn.addEventListener('click', async function() {
+            await openCameraWithMode(facingMode);
+        });
+
+        async function openCameraWithMode(mode) {
             try {
+                if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+
                 stream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        facingMode: "user"
-                    }
+                    video: { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 720 } }
                 });
                 webcam.srcObject = stream;
+
+                // Mirror hanya untuk kamera depan
+                webcam.style.transform = (mode === 'user') ? 'scaleX(-1)' : 'none';
 
                 cameraSetup.style.display = 'none';
                 cameraLive.style.display = 'block';
                 cameraResult.style.display = 'none';
 
-                // Bersihkan input photo agar tidak konflik
                 photoInput.value = '';
                 document.getElementById('previewContainer').style.display = 'none';
             } catch (err) {
                 alert("Kamera tidak dapat diakses. Pastikan Anda memberikan izin kamera pada browser.");
                 console.error(err);
             }
+        }
+
+        // Tombol flip kamera
+        document.getElementById('flipCameraBtn').addEventListener('click', async function() {
+            facingMode = (facingMode === 'user') ? 'environment' : 'user';
+            await openCameraWithMode(facingMode);
         });
 
         // 3. Ambil Foto dari Video
@@ -335,10 +356,12 @@
             canvas.width = webcam.videoWidth;
             canvas.height = webcam.videoHeight;
 
-            // Membalik (mirror) kembali hasil jepretan agar sesuai aslinya jika diperlukan
+            // Membalik (mirror) kembali hasil jepretan agar sesuai aslinya jika menggunakan kamera depan
             const ctx = canvas.getContext('2d');
-            ctx.translate(canvas.width, 0);
-            ctx.scale(-1, 1);
+            if (facingMode === 'user') {
+                ctx.translate(canvas.width, 0);
+                ctx.scale(-1, 1);
+            }
             ctx.drawImage(webcam, 0, 0, canvas.width, canvas.height);
 
             // Dapatkan gambar format JPEG

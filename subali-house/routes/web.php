@@ -113,7 +113,7 @@ Route::prefix('access')->name('access.')->group(function () {
 Route::prefix('api/iot')->name('api.iot.')->group(function () {
     Route::get('/status', [IoTController::class, 'status'])->name('status');
     Route::post('/verify', [IoTController::class, 'verifyAccess'])->name('verify');
-    Route::post('/verify-face', [IoTController::class, 'verifyAccessByFace'])->name('verify-face');
+    // Route /verify-face dihapus — verifikasi wajah kini dilakukan via browser HP (/face/capture)
     Route::post('/unlock', [IoTController::class, 'unlock'])->name('unlock');
     Route::post('/lock', [IoTController::class, 'lock'])->name('lock');
     Route::post('/heartbeat', [IoTController::class, 'heartbeat'])->name('heartbeat');

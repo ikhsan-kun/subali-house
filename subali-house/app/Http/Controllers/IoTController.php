@@ -7,7 +7,6 @@ use App\Models\Booking;
 use App\Models\DeviceConfig;
 use App\Models\Room;
 use App\Services\AccessControlService;
-use App\Services\DeepFaceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -15,14 +14,10 @@ use Illuminate\Support\Facades\Log;
 class IoTController extends Controller
 {
     protected AccessControlService $accessControl;
-    protected DeepFaceService $deepFace;
 
-    public function __construct(
-        AccessControlService $accessControl,
-        DeepFaceService $deepFace
-    ) {
+    public function __construct(AccessControlService $accessControl)
+    {
         $this->accessControl = $accessControl;
-        $this->deepFace = $deepFace;
     }
 
     /**
@@ -77,100 +72,6 @@ class IoTController extends Controller
                 'access_granted' => false,
                 'message' => 'Terjadi kesalahan sistem',
             ], 500);
-        }
-    }
-
-    /**
-     * Verify access request via Face from ESP32-CAM.
-     * Supports two input formats:
-     *  1) Raw JPEG binary body (sent directly from ESP32-CAM firmware)
-     *  2) JSON body with base64-encoded image: {"image": "data:image/jpeg;base64,..."}
-     */
-    public function verifyAccessByFace(Request $request)
-    {
-        try {
-            $tempFile = null; 
-
-            $contentType = $request->header('Content-Type', '');
-
-            // --- Format 1: JSON body with base64 image ---
-            if (str_contains($contentType, 'application/json') || $request->has('image')) {
-                $data = $request->json()->all();
-                $imageData = $data['image'] ?? null;
-
-                if (empty($imageData)) {
-                    return response()->json(['success' => false, 'message' => 'Field image wajib ada.'], 400);
-                }
-
-                // Strip data URI prefix if present
-                if (str_contains($imageData, ',')) {
-                    $imageData = substr($imageData, strpos($imageData, ',') + 1);
-                }
-
-                $decoded = base64_decode($imageData, true);
-                if ($decoded === false || empty($decoded)) {
-                    return response()->json(['success' => false, 'message' => 'Data gambar tidak valid.'], 400);
-                }
-
-                $tempFile = tempnam(sys_get_temp_dir(), 'iot_face_') . '.jpg';
-                file_put_contents($tempFile, $decoded);
-
-            // --- Format 2: Raw binary JPEG body (ESP32-CAM firmware) ---
-            } else {
-                $rawImage = $request->getContent();
-                if (empty($rawImage)) {
-                    return response("Akses Ditolak: Gambar kosong", 200)
-                        ->header('Content-Type', 'text/plain');
-                }
-
-                $tempFile = tempnam(sys_get_temp_dir(), 'iot_face_') . '.jpg';
-                file_put_contents($tempFile, $rawImage);
-            }
-
-            $uploadedFile = new \Illuminate\Http\UploadedFile(
-                $tempFile,
-                'capture.jpg',
-                'image/jpeg',
-                null,
-                true
-            );
-
-            // Verify face using AccessControlService
-            $result = $this->accessControl->verifyByFace($uploadedFile);
-
-            @unlink($tempFile);
-
-            // JSON response for API clients (test portal)
-            if (str_contains($contentType, 'application/json') || $request->has('image')) {
-                return response()->json([
-                    'success'     => $result['success'] ?? false,
-                    'found'       => $result['access_granted'] ?? false,
-                    'tenant_name' => isset($result['tenant']) ? $result['tenant']->name : null,
-                    'room_number' => isset($result['tenant']->room) ? $result['tenant']->room->room_number : null,
-                    'message'     => $result['message'] ?? '',
-                ]);
-            }
-
-            // Plain-text response for ESP32-CAM firmware
-            if ($result['success'] && $result['access_granted']) {
-                $tenant = $result['tenant'];
-                return response("Akses Diterima: " . $tenant->name . " (Kamar " . ($tenant->room?->room_number ?? '-') . ")", 200)
-                    ->header('Content-Type', 'text/plain');
-            }
-
-            $errMsg = $result['message'] ?? 'Wajah tidak cocok';
-            return response("Akses Ditolak: " . $errMsg, 200)
-                ->header('Content-Type', 'text/plain');
-
-        } catch (\Exception $e) {
-            Log::error("IoT Face verification error: " . $e->getMessage());
-
-            if (str_contains($request->header('Content-Type', ''), 'application/json') || $request->has('image')) {
-                return response()->json(['success' => false, 'message' => 'Error: ' . $e->getMessage()], 500);
-            }
-
-            return response("Error: " . $e->getMessage(), 200)
-                ->header('Content-Type', 'text/plain');
         }
     }
 

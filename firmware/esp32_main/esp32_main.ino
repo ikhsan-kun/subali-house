@@ -76,6 +76,7 @@ bool lcdWelcomeMode = false;
 void setupFirebase();
 void handleFirebaseStream();
 
+// ─── Idle LCD alternates antara dua pesan ───────────────────────────────────
 void updateIdleLCD() {
   if (sol1Open || sol2Open) return;
 
@@ -85,7 +86,7 @@ void updateIdleLCD() {
     if (lcdWelcomeMode) {
       lcdShow("SELAMAT DATANG", "DI SUBALI HOUSE");
     } else {
-      lcdShow("Silahkan Tap", "Kartu/Scan Wajah");
+      lcdShow("Tap Kartu RFID", "Scan Wajah di HP");  // teks diperbarui
     }
 
     lcdWelcomeMode = !lcdWelcomeMode;
@@ -128,7 +129,34 @@ void setup() {
     setupFirebase();
   }
 
-  localServer.on("/open", HTTP_GET, handleOpenFromCam);
+  // ──────────────────────────────────────────────────────────────────────────
+  // HTTP endpoint /open — dipanggil oleh Laravel (AccessControlService)
+  // setelah verifikasi wajah berhasil dari browser HP penghuni.
+  //
+  // Query params:
+  //   room  → nomor kamar ("Kamar 1" / "Kamar 2" / "1" / "2")
+  //   name  → nama tenant (opsional, untuk tampilan LCD)
+  //
+  // Contoh: GET http://<IP_ESP32>/open?room=Kamar+1&name=Budi
+  // ──────────────────────────────────────────────────────────────────────────
+  localServer.on("/open", HTTP_GET, handleOpenDoor);
+
+  localServer.on("/unlock", HTTP_POST, []() {
+    lcdShow("Perintah Server", "Membuka Pintu...");
+    beepSuccess();
+    openSolenoid1("api_unlock");
+    openSolenoid2("api_unlock");
+    localServer.send(200, "application/json", "{\"success\":true,\"message\":\"doors unlocked\"}");
+  });
+
+  localServer.on("/lock", HTTP_POST, []() {
+    lcdShow("Perintah Server", "Mengunci Pintu...");
+    beepShort();
+    lockSolenoid1();
+    lockSolenoid2();
+    localServer.send(200, "application/json", "{\"success\":true,\"message\":\"doors locked\"}");
+  });
+
   localServer.on("/status", HTTP_GET, []() {
     localServer.send(200, "application/json",
       "{\"device\":\"esp32-main\",\"sol1\":" + String(sol1Open ? "true" : "false") +
@@ -167,7 +195,10 @@ void loop() {
   delay(30);
 }
 
-void handleOpenFromCam() {
+// ─── Handler endpoint GET /open ──────────────────────────────────────────────
+// Dipanggil oleh Laravel setelah face recognition berhasil dari browser HP.
+// Ini menggantikan peran lama ESP32-CAM yang dulunya mengirim gambar.
+void handleOpenDoor() {
   if (!localServer.hasArg("room")) {
     localServer.send(400, "application/json", "{\"success\":false,\"error\":\"missing room param\"}");
     return;
@@ -175,7 +206,7 @@ void handleOpenFromCam() {
 
   String room = localServer.arg("room");
   String name = localServer.hasArg("name") ? localServer.arg("name") : "";
-  Serial.printf("[LocalSrv] Terima perintah buka Kamar %s (wajah: %s)\n", room.c_str(), name.c_str());
+  Serial.printf("[LocalSrv] Perintah buka pintu — Kamar: %s | Nama: %s\n", room.c_str(), name.c_str());
 
   room.trim();
 
@@ -183,14 +214,14 @@ void handleOpenFromCam() {
     String l2 = (name.length() > 0) ? name.substring(0, 9) + " K.1" : "Kamar 1";
     lcdShow("Akses Wajah OK!", l2.c_str());
     beepSuccess();
-    openSolenoid1("face");
+    openSolenoid1("face_hp");
     localServer.send(200, "application/json", "{\"success\":true,\"room\":\"1\"}");
 
   } else if (room == KAMAR_2_ID || room == "2" || room.endsWith(KAMAR_2_ID.substring(6))) {
     String l2 = (name.length() > 0) ? name.substring(0, 9) + " K.2" : "Kamar 2";
     lcdShow("Akses Wajah OK!", l2.c_str());
     beepSuccess();
-    openSolenoid2("face");
+    openSolenoid2("face_hp");
     localServer.send(200, "application/json", "{\"success\":true,\"room\":\"2\"}");
 
   } else {
@@ -199,6 +230,7 @@ void handleOpenFromCam() {
   }
 }
 
+// ─── Cek apakah kamar memiliki penghuni aktif (untuk tombol fisik) ───────────
 bool checkRoomAccess(String roomId) {
   if (!wifiOk) return false;
 
@@ -233,6 +265,7 @@ bool checkRoomAccess(String roomId) {
   return res["access_granted"] | res["active"] | false;
 }
 
+// ─── Tombol fisik manual ──────────────────────────────────────────────────────
 void handleButtons() {
 
   bool btn1Now = digitalRead(BTN_SOL1);
@@ -250,14 +283,14 @@ void handleButtons() {
         lcdShow("Akses Ditolak!", "Kamar Kosong");
         beepError();
         delay(2000);
-        lcdShow("Silahkan Tap", "Kartu/Scan Wajah");
+        lcdShow("Tap Kartu RFID", "Scan Wajah di HP");
       }
 
     } else {
       lockSolenoid1();
       lcdShow("Kamar Nomor 1", "Terkunci");
       delay(1500);
-      lcdShow("Silahkan Tap", "Kartu/Scan Wajah");
+      lcdShow("Tap Kartu RFID", "Scan Wajah di HP");
     }
   }
 
@@ -273,14 +306,14 @@ void handleButtons() {
         lcdShow("Akses Ditolak!", "Kamar Kosong");
         beepError();
         delay(2000);
-        lcdShow("Silahkan Tap", "Kartu/Scan Wajah");
+        lcdShow("Tap Kartu RFID", "Scan Wajah di HP");
       }
 
     } else {
       lockSolenoid2();
       lcdShow("Kamar Nomor 2", "Terkunci");
       delay(1500);
-      lcdShow("Silahkan Tap", "Kartu/Scan Wajah");
+      lcdShow("Tap Kartu RFID", "Scan Wajah di HP");
     }
   }
 
@@ -288,22 +321,22 @@ void handleButtons() {
   btn2Prev = btn2Now;
 }
 
-
-
+// ─── Auto-lock solenoid setelah durasi tertentu ───────────────────────────────
 void checkAutoLock() {
   if (sol1Open && millis() - sol1OpenedAt >= SOLENOID_OPEN_DURATION) {
     lockSolenoid1();
     Serial.println(F("[SOL1] Auto-lock"));
-    if (!sol2Open) lcdShow("Silahkan Tap   ", "Kartu/Scan Wajah");
+    if (!sol2Open) lcdShow("Tap Kartu RFID  ", "Scan Wajah di HP");
   }
 
   if (sol2Open && millis() - sol2OpenedAt >= SOLENOID_OPEN_DURATION) {
     lockSolenoid2();
     Serial.println(F("[SOL2] Auto-lock"));
-    if (!sol1Open) lcdShow("Silahkan Tap   ", "Kartu/Scan Wajah");
+    if (!sol1Open) lcdShow("Tap Kartu RFID  ", "Scan Wajah di HP");
   }
 }
 
+// ─── WiFi ─────────────────────────────────────────────────────────────────────
 void connectWiFi() {
   Serial.printf("[WiFi] SSID: %s\n", WIFI_SSID);
   lcdShow("Connecting WiFi", WIFI_SSID);
@@ -318,7 +351,7 @@ void connectWiFi() {
       lcdShow("WiFi Gagal!", "Mode Offline");
       beepError();
       delay(2000);
-      lcdShow("Silahkan Tap   ", "Kartu/Scan Wajah");
+      lcdShow("Tap Kartu RFID  ", "Scan Wajah di HP");
       return;
     }
 
@@ -346,10 +379,11 @@ void maintainWiFi() {
   } else if (!wifiOk) {
     wifiOk = true;
     Serial.println(F("[WiFi] Kembali terhubung"));
-    lcdShow("Silahkan Tap   ", "Kartu/Scan Wajah");
+    lcdShow("Tap Kartu RFID  ", "Scan Wajah di HP");
   }
 }
 
+// ─── Firebase RTDB streaming ──────────────────────────────────────────────────
 void setupFirebase() {
   fbConfig.host = FIREBASE_HOST;
   fbConfig.signer.tokens.legacy_token = FIREBASE_AUTH;
@@ -406,7 +440,7 @@ void handleFirebaseStream() {
       json.iteratorEnd();
 
       if (room.length() > 0) {
-        Serial.printf("[FIREBASE] Perintah buka pintu untuk %s (Wajah: %s)\n", room.c_str(), name.c_str());
+        Serial.printf("[FIREBASE] Perintah buka pintu — Kamar: %s | Nama: %s\n", room.c_str(), name.c_str());
         
         room.trim();
         if (room == KAMAR_1_ID || room == "1" || room.endsWith(KAMAR_1_ID.substring(6))) {
@@ -429,6 +463,7 @@ void handleFirebaseStream() {
   }
 }
 
+// ─── RFID Processing ──────────────────────────────────────────────────────────
 void processRfid() {
   String uid = "";
 
@@ -452,7 +487,7 @@ void processRfid() {
     lcdShow("Tidak Ada WiFi", "Akses Ditolak!");
     beepError();
     delay(2500);
-    lcdShow("Silahkan Tap   ", "Kartu/Scan Wajah");
+    lcdShow("Tap Kartu RFID  ", "Scan Wajah di HP");
     return;
   }
 
@@ -466,8 +501,8 @@ void processRfid() {
   http.setTimeout(8000);
 
   StaticJsonDocument<200> req;
-  req["rfid_code"] = uid;
-  req["device_id"] = DEVICE_ID;
+  req["rfid_code"]    = uid;
+  req["device_id"]    = DEVICE_ID;
   req["access_method"] = "rfid";
 
   String reqBody;
@@ -486,13 +521,13 @@ void processRfid() {
       lcdShow("Error Sistem!", "Coba Lagi");
       beepError();
       delay(2000);
-      lcdShow("Silahkan Tap   ", "Kartu/Scan Wajah");
+      lcdShow("Tap Kartu RFID  ", "Scan Wajah di HP");
 
     } else {
-      bool granted = res["access_granted"] | false;
-      const char* name = res["tenant_name"] | "";
-      const char* room = res["room_number"] | "";
-      const char* msg = res["message"] | "Error";
+      bool granted    = res["access_granted"] | false;
+      const char* name = res["tenant_name"]   | "";
+      const char* room = res["room_number"]   | "";
+      const char* msg  = res["message"]       | "Error";
 
       if (granted) {
         Serial.printf("[ACCESS] Granted: %s Kamar %s\n", name, room);
@@ -521,7 +556,7 @@ void processRfid() {
         beepError();
         logAccess(uid, "denied", "rfid");
         delay(3000);
-        lcdShow("Silahkan Tap   ", "Kartu/Scan Wajah");
+        lcdShow("Tap Kartu RFID  ", "Scan Wajah di HP");
       }
     }
 
@@ -530,12 +565,13 @@ void processRfid() {
     lcdShow("Server Error", ("Code:" + String(httpCode)).c_str());
     beepError();
     delay(2000);
-    lcdShow("Silahkan Tap   ", "Kartu/Scan Wajah");
+    lcdShow("Tap Kartu RFID  ", "Scan Wajah di HP");
   }
 
   http.end();
 }
 
+// ─── Log akses ke server ──────────────────────────────────────────────────────
 void logAccess(String uid, String status, String method) {
   if (!wifiOk) return;
   
@@ -548,11 +584,11 @@ void logAccess(String uid, String status, String method) {
   http.setTimeout(5000);
 
   StaticJsonDocument<256> doc;
-  doc["rfid_code"] = uid;
+  doc["rfid_code"]    = uid;
   doc["access_status"] = status;
   doc["access_method"] = method;
-  doc["door_status"] = (sol1Open || sol2Open) ? "unlocked" : "locked";
-  doc["device_id"] = DEVICE_ID;
+  doc["door_status"]  = (sol1Open || sol2Open) ? "unlocked" : "locked";
+  doc["device_id"]    = DEVICE_ID;
 
   String body;
   serializeJson(doc, body);
@@ -563,6 +599,7 @@ void logAccess(String uid, String status, String method) {
   http.end();
 }
 
+// ─── Heartbeat ke server ──────────────────────────────────────────────────────
 void doHeartbeat() {
   if (!wifiOk || millis() - lastHeartbeat < HEARTBEAT_INTERVAL) return;
 
@@ -581,7 +618,7 @@ void doHeartbeat() {
   doc["uptime_ms"] = millis();
   doc["sol1_open"] = sol1Open;
   doc["sol2_open"] = sol2Open;
-  doc["rssi"] = WiFi.RSSI();
+  doc["rssi"]      = WiFi.RSSI();
 
   String body;
   serializeJson(doc, body);
@@ -592,6 +629,7 @@ void doHeartbeat() {
   http.end();
 }
 
+// ─── Solenoid controls ────────────────────────────────────────────────────────
 void openSolenoid1(const char* reason) {
   digitalWrite(RELAY_SOL1, LOW);
   sol1Open = true;
@@ -618,6 +656,7 @@ void lockSolenoid2() {
   Serial.println(F("[SOL2] KUNCI"));
 }
 
+// ─── LCD helper ───────────────────────────────────────────────────────────────
 void lcdShow(const char* l1, const char* l2) {
   lcd.clear();
   lcd.setCursor(0, 0);
@@ -626,6 +665,7 @@ void lcdShow(const char* l1, const char* l2) {
   lcd.print(l2);
 }
 
+// ─── Buzzer helpers ───────────────────────────────────────────────────────────
 void beepShort() {
   digitalWrite(BUZZER, HIGH);
   delay(80);

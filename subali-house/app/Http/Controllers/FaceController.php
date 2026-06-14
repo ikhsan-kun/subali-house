@@ -183,8 +183,8 @@ class FaceController extends Controller
                 true
             );
 
-            // Verifikasi wajah
-            $result = $this->accessControl()->verifyByFace($uploadedFile);
+            // Verifikasi wajah (dengan validasi email user saat ini)
+            $result = $this->accessControl()->verifyByFace($uploadedFile, Auth::user()->email);
 
             @unlink($tempFile);
 
